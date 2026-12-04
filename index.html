@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SignBridge AI — Two-Way Deaf &amp; Mute Communication Mediator</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤟</text></svg>">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <!-- MediaPipe Hands & Drawing Utils (pinned versions for reliable CDN loading) -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js" crossorigin="anonymous" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous" defer></script>
+</head>
+<body>
+    <div class="app-shell">
+        <!-- Top Navigation & Mode Switcher -->
+        <header class="topbar">
+            <div class="brand">
+                <div class="brand-logo" aria-hidden="true">🤟</div>
+                <div>
+                    <h1>SignBridge <span class="accent-gradient">AI</span></h1>
+                    <p class="brand-subtitle">Two-Way Voice ⇄ Sign Language Mediator</p>
+                </div>
+            </div>
+
+            <div class="mode-switcher" role="tablist" aria-label="Layout Mode">
+                <button class="mode-btn active" data-mode="split" role="tab" aria-selected="true">Split Bridge</button>
+                <button class="mode-btn" data-mode="voice-to-sign" role="tab" aria-selected="false">Voice → Sign</button>
+                <button class="mode-btn" data-mode="sign-to-voice" role="tab" aria-selected="false">Sign → Voice</button>
+            </div>
+
+            <div class="topbar-actions">
+                <span id="aiStatusBadge" class="status-pill status-ready" title="AI Engine Status">
+                    <span class="dot"></span>
+                    <span id="aiStatusText">AI Ready</span>
+                </span>
+                <button id="contrastToggleBtn" class="icon-btn" title="Toggle High Contrast Accessibility Mode" aria-pressed="false">
+                    👁️ Contrast
+                </button>
+                <button id="dictionaryBtn" class="icon-btn" title="Open Sign Language Dictionary">
+                    📖 Sign Guide
+                </button>
+                <button id="settingsBtn" class="icon-btn" title="Settings &amp; AI Keys">
+                    ⚙️ Settings
+                </button>
+            </div>
+        </header>
+
+        <!-- Language Control Ribbon -->
+        <section class="language-ribbon" aria-label="Language Preferences">
+            <div class="lang-group">
+                <label for="hearingLangSelect">
+                    <span class="badge badge-hearing">Hearing Person</span>
+                    Voice &amp; Mother Tongue
+                </label>
+                <select id="hearingLangSelect" class="lang-select">
+                    <option value="en-IN">English (en-IN)</option>
+                    <option value="te-IN">Telugu — తెలుగు (te-IN)</option>
+                    <option value="hi-IN">Hindi — हिन्दी (hi-IN)</option>
+                    <option value="ta-IN">Tamil — தமிழ் (ta-IN)</option>
+                    <option value="kn-IN">Kannada — ಕನ್ನಡ (kn-IN)</option>
+                    <option value="ml-IN">Malayalam — മലയാളം (ml-IN)</option>
+                    <option value="mr-IN">Marathi — मराठी (mr-IN)</option>
+                    <option value="bn-IN">Bengali — বাংলা (bn-IN)</option>
+                    <option value="es-ES">Spanish — Español (es-ES)</option>
+                    <option value="fr-FR">French — Français (fr-FR)</option>
+                    <option value="ar-SA">Arabic — العربية (ar-SA)</option>
+                </select>
+            </div>
+
+            <div class="bridge-arrow" aria-hidden="true">⇄</div>
+
+            <div class="lang-group">
+                <label for="deafLangSelect">
+                    <span class="badge badge-deaf">Deaf / Mute Person</span>
+                    Caption Reading Language
+                </label>
+                <select id="deafLangSelect" class="lang-select">
+                    <option value="en-IN">English (en-IN)</option>
+                    <option value="te-IN">Telugu — తెలుగు (te-IN)</option>
+                    <option value="hi-IN">Hindi — हिन्दी (hi-IN)</option>
+                    <option value="ta-IN">Tamil — தமிழ் (ta-IN)</option>
+                    <option value="kn-IN">Kannada — ಕನ್ನಡ (kn-IN)</option>
+                    <option value="ml-IN">Malayalam — മലയാളം (ml-IN)</option>
+                    <option value="mr-IN">Marathi — मराठी (mr-IN)</option>
+                    <option value="bn-IN">Bengali — বাংলা (bn-IN)</option>
+                    <option value="es-ES">Spanish — Español (es-ES)</option>
+                    <option value="fr-FR">French — Français (fr-FR)</option>
+                    <option value="ar-SA">Arabic — العربية (ar-SA)</option>
+                </select>
+            </div>
+        </section>
+
+        <!-- Main Two-Way Mediator Workspace -->
+        <main id="bridgeWorkspace" class="bridge-grid mode-split">
+            <!-- LEFT PANEL: Normal/Hearing Person -> Deaf Person (Voice -> Text + Sign Language) -->
+            <section id="voiceToSignPanel" class="panel panel-voice" aria-labelledby="voicePanelHeading">
+                <div class="panel-header">
+                    <div>
+                        <span class="panel-eyebrow">Hearing Person → Deaf Person</span>
+                        <h2 id="voicePanelHeading">🗣️ Voice to Text &amp; Sign Language</h2>
+                    </div>
+                    <div id="micPulse" class="mic-indicator" aria-live="polite">
+                        <span class="pulse-ring"></span>
+                        <span id="micStateLabel">Mic Idle</span>
+                    </div>
+                </div>
+
+                <!-- Speech Controls -->
+                <div class="control-row">
+                    <button id="startSpeechBtn" class="btn btn-primary">
+                        🎙️ Start Speaking
+                    </button>
+                    <button id="stopSpeechBtn" class="btn btn-secondary" disabled>
+                        ⏹️ Stop
+                    </button>
+                    <button id="recordAudioBtn" class="btn btn-secondary hidden" title="Record voice &amp; transcribe via Gemini AI">
+                        🔴 Record AI Voice
+                    </button>
+                    <button id="clearSpeechBtn" class="btn btn-ghost">
+                        Clear
+                    </button>
+                </div>
+
+                <!-- Helpful Fallback Banner when Chrome Web Speech API is blocked/network-error -->
+                <div id="speechFallbackNote" class="fallback-banner hidden" role="status">
+                    <div class="fallback-title">⚠️ Browser Speech API returned a network error</div>
+                    <p>
+                        Chrome's built-in cloud Speech API is unreachable on this network/browser. You can:
+                        <strong>(1)</strong> Type or tap Quick Phrases below,
+                        <strong>(2)</strong> Open <code>http://localhost:8000</code> in <strong>Microsoft Edge</strong>, or
+                        <strong>(3)</strong> Add a free Gemini API key in <strong>⚙️ Settings</strong> and use <strong>🔴 Record AI Voice</strong>.
+                    </p>
+                </div>
+
+                <!-- Manual Text Fallback / Demo Input -->
+                <form id="manualTextForm" class="manual-input-row">
+                    <input
+                        id="manualTextInput"
+                        type="text"
+                        placeholder="Or type a message to convert into Sign Language..."
+                        autocomplete="off"
+                    >
+                    <button type="submit" class="btn btn-accent">Convert to Sign</button>
+                </form>
+
+                <!-- Quick Spoken Phrase Chips -->
+                <div class="quick-chips" aria-label="Quick Spoken Phrases">
+                    <button type="button" class="chip spoken-chip" data-phrase="Hello">👋 Hello</button>
+                    <button type="button" class="chip spoken-chip" data-phrase="How are you">😊 How are you?</button>
+                    <button type="button" class="chip spoken-chip" data-phrase="Do you need water">💧 Need water?</button>
+                    <button type="button" class="chip spoken-chip" data-phrase="Do you need help">🆘 Need help?</button>
+                    <button type="button" class="chip spoken-chip" data-phrase="Wait please">✋ Wait please</button>
+                    <button type="button" class="chip spoken-chip" data-phrase="Thank you">🙏 Thank you</button>
+                </div>
+
+                <!-- Accessible Live Captions for the Deaf User -->
+                <div class="caption-card">
+                    <div class="card-label-row">
+                        <span>LIVE ACCESSIBLE CAPTIONS</span>
+                        <span id="speechConfidenceNote" class="subtle-tag">Ready to listen</span>
+                    </div>
+                    <p id="spokenTranscript" class="caption-main">
+                        Tap "Start Speaking" and talk normally. Your words will appear here in large text and animate as hand signs below.
+                    </p>
+                    <p id="deafTranslatedCaption" class="caption-translated hidden"></p>
+                </div>
+
+                <!-- Animated AI Sign Language Avatar -->
+                <div class="avatar-stage">
+                    <div class="avatar-header">
+                        <div>
+                            <span class="card-mini-label">AI SIGN LANGUAGE VISUALIZER</span>
+                            <div class="active-sign-title">
+                                <span id="avatarCurrentWord">READY</span>
+                                <span id="avatarMotionHint" class="motion-hint">Waiting for speech or text</span>
+                            </div>
+                        </div>
+                        <div class="avatar-controls">
+                            <button id="replaySignBtn" class="btn btn-sm btn-secondary" title="Replay Sign Sequence">▶ Replay</button>
+                            <select id="signSpeedSelect" class="compact-select" title="Animation Speed">
+                                <option value="0.7">0.7x Slow</option>
+                                <option value="1" selected>1.0x Normal</option>
+                                <option value="1.4">1.4x Fast</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="avatar-canvas-wrap">
+                        <canvas id="signAvatarCanvas" width="420" height="290" aria-label="Animated hand sign visualization"></canvas>
+                        <div id="avatarSubBadge" class="avatar-sub-badge">✋ Open Hand</div>
+                    </div>
+
+                    <!-- Interactive Sign Gloss Sequence -->
+                    <div class="gloss-bar">
+                        <span class="gloss-label">Sign Sequence:</span>
+                        <div id="signGlossChips" class="gloss-chips">
+                            <span class="gloss-empty">Speak or select a phrase to see step-by-step signs</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- RIGHT PANEL: Deaf/Mute Person -> Normal/Hearing Person (Camera Sign -> Text + Mother Tongue Voice) -->
+            <section id="signToVoicePanel" class="panel panel-sign" aria-labelledby="signPanelHeading">
+                <div class="panel-header">
+                    <div>
+                        <span class="panel-eyebrow">Deaf / Mute Person → Hearing Person</span>
+                        <h2 id="signPanelHeading">🤟 Sign Language to Mother-Tongue Voice</h2>
+                    </div>
+                    <div class="cam-mode-group">
+                        <select id="recognitionModeSelect" class="compact-select" title="Sign Recognition Mode">
+                            <option value="words">Smart Signs &amp; Words</option>
+                            <option value="alphabet">A–Z Fingerspelling</option>
+                            <option value="numbers">0–9 Numbers</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Camera Controls -->
+                <div class="control-row">
+                    <button id="startCameraBtn" class="btn btn-indigo">
+                        📷 Start Sign Camera
+                    </button>
+                    <button id="stopCameraBtn" class="btn btn-secondary" disabled>
+                        ⏹️ Stop Camera
+                    </button>
+                    <label class="toggle-inline">
+                        <input type="checkbox" id="mirrorCamToggle" checked>
+                        <span>Mirror</span>
+                    </label>
+                    <label class="toggle-inline">
+                        <input type="checkbox" id="autoSpeakToggle" checked>
+                        <span>Auto-Speak</span>
+                    </label>
+                </div>
+
+                <!-- Webcam & 21-Point AI Landmark Overlay -->
+                <div class="camera-stage">
+                    <video id="signVideo" autoplay playsinline muted class="hidden"></video>
+                    <canvas id="signOverlayCanvas" width="640" height="420"></canvas>
+
+                    <div id="cameraPlaceholder" class="camera-placeholder">
+                        <div class="placeholder-icon">🖐️</div>
+                        <h3>AI Hand Sign Camera</h3>
+                        <p>Click <strong>"Start Sign Camera"</strong> so the AI can track 21 hand landmarks in real time and speak your signs in the listener's mother tongue.</p>
+                        <p class="placeholder-note">No camera right now? Use the instant <strong>Sign Simulator</strong> below.</p>
+                    </div>
+
+                    <!-- Live Detection HUD -->
+                    <div class="hud-top-left">
+                        <div id="detectedSignBadge" class="detected-pill">
+                            <span id="detectedSignEmoji">👀</span>
+                            <span id="detectedSignText">Waiting for hand...</span>
+                            <span id="detectedConfidence" class="conf-pill">--</span>
+                        </div>
+                    </div>
+
+                    <div class="hud-bottom-bar">
+                        <div class="dwell-label">
+                            <span id="dwellStatusText">Hold steady to confirm sign</span>
+                            <span id="handsCountBadge" class="hands-count">0 hands</span>
+                        </div>
+                        <div class="dwell-track">
+                            <div id="dwellProgressBar" class="dwell-fill"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Virtual Sign Simulator (Always available fallback / quick demo) -->
+                <details class="simulator-box" open>
+                    <summary>⚡ Quick Sign Simulator (Demo without camera or instant trigger)</summary>
+                    <div class="quick-chips simulator-chips">
+                        <button type="button" class="chip sim-sign-chip" data-sign="HELLO">👋 Hello</button>
+                        <button type="button" class="chip sim-sign-chip" data-sign="YES">👍 Yes</button>
+                        <button type="button" class="chip sim-sign-chip" data-sign="NO">👎 No</button>
+                        <button type="button" class="chip sim-sign-chip" data-sign="HELP">✊ Help</button>
+                        <button type="button" class="chip sim-sign-chip" data-sign="WATER">💧 Water</button>
+                        <button type="button" class="chip sim-sign-chip" data-sign="FOOD">🍽️ Food</button>
+                        <button type="button" class="chip sim-sign-chip" data-sign="DOCTOR">🏥 Doctor</button>
+                        <button type="button" class="chip sim-sign-chip" data-sign="THANK YOU">🙏 Thank You</button>
+                        <button type="button" class="chip sim-sign-chip" data-sign="OKAY">👌 Okay</button>
+                        <button type="button" class="chip sim-sign-chip" data-sign="I LOVE YOU">🤟 I Love You</button>
+                        <button type="button" class="chip sim-sign-chip" data-sign="CALL ME">🤙 Call Me</button>
+                    </div>
+                </details>
+
+                <!-- Sentence Builder & Mother-Tongue Speech Output -->
+                <div class="output-card">
+                    <div class="card-label-row">
+                        <span>RECOGNIZED SIGN SENTENCE</span>
+                        <div class="mini-actions">
+                            <button id="addSpaceBtn" class="btn btn-xs btn-ghost" title="Add space (useful in A-Z mode)">Space</button>
+                            <button id="undoSignBtn" class="btn btn-xs btn-ghost" title="Remove last word/letter">⌫ Undo</button>
+                            <button id="clearSignBtn" class="btn btn-xs btn-ghost">Clear</button>
+                        </div>
+                    </div>
+
+                    <div id="signSentenceText" class="sentence-display" aria-live="polite">
+                        Show a hand sign to build your message...
+                    </div>
+
+                    <div class="mother-tongue-box">
+                        <div class="card-label-row">
+                            <span id="motherTongueLabel">MOTHER-TONGUE VOICE OUTPUT (English)</span>
+                            <span id="translationProviderTag" class="subtle-tag">Instant</span>
+                        </div>
+                        <p id="motherTongueText" class="mother-tongue-text">
+                            Translated speech for the hearing listener will appear and play here.
+                        </p>
+                    </div>
+
+                    <div class="control-row output-actions">
+                        <button id="polishSentenceBtn" class="btn btn-secondary">
+                            ✨ Polish Sentence
+                        </button>
+                        <button id="speakOutputBtn" class="btn btn-amber">
+                            🔊 Speak in Mother Tongue
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Custom Sign AI Trainer (In-Browser KNN) -->
+                <details class="trainer-box">
+                    <summary>🧠 Teach AI Custom Signs (ISL / Personal Gestures)</summary>
+                    <p class="trainer-desc">
+                        Want the AI to recognize your own sign (e.g., <em>"Water"</em>, <em>"Medicine"</em>, <em>"Bus"</em>, or Indian Sign Language)?
+                        Start the camera, type a label, hold the gesture, and capture 15 samples!
+                    </p>
+                    <div class="trainer-controls">
+                        <input id="customSignLabelInput" type="text" placeholder="Enter sign meaning (e.g. Water, Doctor, Name)">
+                        <button id="trainCustomSignBtn" class="btn btn-indigo btn-sm">📸 Capture 15 Samples</button>
+                    </div>
+                    <div id="trainerStatus" class="trainer-status">No custom signs trained yet.</div>
+                    <div id="customSignsList" class="custom-signs-list"></div>
+                </details>
+            </section>
+        </main>
+
+        <!-- Unified Two-Way Conversation Log -->
+        <section class="conversation-log-section" aria-label="Conversation History">
+            <div class="log-header">
+                <h3>💬 Live Two-Way Conversation Bridge</h3>
+                <div class="log-actions">
+                    <button id="exportTranscriptBtn" class="btn btn-xs btn-secondary">⬇️ Export Transcript</button>
+                    <button id="clearHistoryBtn" class="btn btn-xs btn-ghost">Clear Log</button>
+                </div>
+            </div>
+            <div id="conversationTimeline" class="conversation-timeline">
+                <div class="timeline-empty">
+                    Messages exchanged between the Hearing Person and Deaf/Mute Person will appear here with instant replay.
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Sign Language Dictionary Modal -->
+    <div id="dictionaryModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="dictionaryTitle">
+        <div class="modal-card modal-wide">
+            <div class="modal-header">
+                <h2 id="dictionaryTitle">📖 Built-In Sign Language &amp; Recognition Guide</h2>
+                <button class="modal-close" data-close-modal="dictionaryModal" aria-label="Close">✕</button>
+            </div>
+            <div class="modal-body">
+                <p class="modal-intro">
+                    These hand signs are recognized automatically by the webcam AI and animated by the Sign Visualizer.
+                </p>
+                <div id="dictionaryGrid" class="dictionary-grid"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2 id="settingsTitle">⚙️ AI &amp; Accessibility Settings</h2>
+                <button class="modal-close" data-close-modal="settingsModal" aria-label="Close">✕</button>
+            </div>
+            <div class="modal-body settings-form">
+                <div class="setting-item">
+                    <label for="geminiKeyInput">Optional Gemini API Key (enhances multi-language translation &amp; sentence polishing)</label>
+                    <input id="geminiKeyInput" type="password" placeholder="AIza... (stored only in your browser localStorage)">
+                    <small>Without a key, SignBridge AI uses the built-in multi-language phrasebook, rule engine, and free online translation.</small>
+                </div>
+                <div class="setting-item">
+                    <label for="dwellTimeSlider">Sign Hold-to-Confirm Time: <strong id="dwellTimeValue">850 ms</strong></label>
+                    <input id="dwellTimeSlider" type="range" min="400" max="1500" step="50" value="850">
+                </div>
+                <div class="setting-item">
+                    <label for="ttsRateSlider">Mother-Tongue Voice Speed: <strong id="ttsRateValue">1.0x</strong></label>
+                    <input id="ttsRateSlider" type="range" min="0.7" max="1.4" step="0.1" value="1.0">
+                </div>
+                <div class="modal-footer">
+                    <button id="saveSettingsBtn" class="btn btn-primary">Save Settings</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+    <!-- Application Scripts (ordered cleanly for both localhost and file://) -->
+    <script src="js/translator.js" defer></script>
+    <script src="js/sign-avatar.js" defer></script>
+    <script src="js/sign-engine.js" defer></script>
+    <script src="js/app.js" defer></script>
+</body>
+</html>
